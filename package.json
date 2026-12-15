@@ -1,10 +1,5 @@
 {
-  "scripts": {
-    "git": "git add . && git commit -m",
-    "postgit": "git push origin master"
-  },
-  "dependencies": {
-    "dotenv": "^8.2.0",
-    "node-fetch": "^2.6.1"
-  }
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test", "refresh": "node index.js" }
 }

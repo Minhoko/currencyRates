@@ -1,0 +1,40 @@
+name: Daily EUR rates
+on:
+  schedule:
+    - cron: '37 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: publish-rates
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm test
+      - run: npm run refresh
+      - name: Publish both files together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add currencyRates.json currencyRates.v2.json
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Refresh EUR rates $(date -u +%F)"
+            git push origin HEAD:master
+          fi
+          # A push with GITHUB_TOKEN does not trigger a legacy Pages build.
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq '.commit + ":" + .status')" != "$(git rev-parse HEAD):built" ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          fi

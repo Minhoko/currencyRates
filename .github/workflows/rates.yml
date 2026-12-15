@@ -13,7 +13,7 @@ jobs:
   refresh:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
         with:
@@ -22,6 +22,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm test
+      - run: bash .github/test-alert.sh
       - run: npm run refresh
       - name: Publish both files together
         env:
@@ -38,3 +39,22 @@ jobs:
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq '.commit + ":" + .status')" != "$(git rev-parse HEAD):built" ]; then
             gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
           fi
+      - name: Confirm public files after deployment
+        run: REVISION="$(git rev-parse HEAD)" node verify-pages.js
+  alert:
+    needs: refresh
+    if: always() && github.ref == 'refs/heads/master' && (needs.refresh.result == 'failure' || needs.refresh.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Notify owner on failure and close on verified recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.refresh.result }}
+        run: bash .github/rates-alert.sh "$RESULT"

@@ -11,6 +11,7 @@ const held = {
   ZMK: 'incompatible historical unit',
   ZWL: 'incompatible historical unit'
 };
+const extraCodes = ['ZWG', 'VED'];
 const day = 86400000;
 function validateTable(rates) {
   if (Object.keys(rates).length !== 173 || rates.EUR !== 1 ||
@@ -22,7 +23,7 @@ function validateTable(rates) {
   }
 }
 
-function snapshot(data, previous, priorDay, now) {
+function snapshot(data, previous, priorDay, now, priorRates = {}) {
   validateTable(previous);
   const {date, eur} = data;
   const utc = Date.parse(date + 'T00:00:00Z');
@@ -30,15 +31,25 @@ function snapshot(data, previous, priorDay, now) {
       new Date(utc).toISOString().slice(0,10) !== date || date < priorDay ||
       utc > now.getTime() || now.getTime() - utc >= 3 * day)
     throw Error('Invalid, old or future source date');
-  const rates = {};
+  const legacy = {};
   for (const [code, before] of Object.entries(previous)) {
     const value = held[code] ? before : eur[code.toLowerCase()];
-    rates[code] = value;
+    legacy[code] = value;
     // Block unit changes. Review large moves manually before resuming.
     if (value / before > 1.5 || value / before < 2/3)
       throw Error('Unexpected movement for ' + code);
   }
-  validateTable(rates);
+  validateTable(legacy);
+  // Keep the old app's inventory unchanged. Never infer a new unit from an old one.
+  const rates = {...legacy};
+  for (const code of extraCodes) {
+    const value = eur[code.toLowerCase()];
+    const before = priorRates[code];
+    if (!Number.isFinite(value) || value <= 0 ||
+        (before != null && (value / before > 1.5 || value / before < 2/3)))
+      throw Error('Invalid or implausible rate for ' + code);
+    rates[code] = value;
+  }
   return {
     base: 'EUR', asOf: date, fetchedAt: now.toISOString(),
     source: 'https://github.com/fawazahmed0/exchange-api',
@@ -57,21 +68,22 @@ async function refresh(dir = __dirname, request = fetch, now = new Date()) {
     try {
       const response = await request(source, {signal: AbortSignal.timeout(15000), redirect: 'error'});
       if (!response.ok) throw Error('HTTP ' + response.status);
-      result = snapshot(await response.json(), previous, prior?.asOf ?? '2026-12-10', now);
+      result = snapshot(await response.json(), previous, prior?.asOf ?? '2026-12-10', now, prior?.rates);
       break;
     } catch (error) {
       console.warn(new URL(source).hostname, error.message);
     }
   }
   if (!result) throw Error('No valid source. Keeping published files.');
-  if (prior?.asOf === result.asOf && JSON.stringify(previous) === JSON.stringify(result.rates)
-      && JSON.stringify(prior.rates) === JSON.stringify(previous)) return;
-  for (const [file, value] of [[legacy, result.rates], [meta, result]]) {
+  const flat = Object.fromEntries(Object.keys(previous).map(code => [code, result.rates[code]]));
+  if (prior?.asOf === result.asOf && JSON.stringify(previous) === JSON.stringify(flat)
+      && JSON.stringify(prior.rates) === JSON.stringify(result.rates)) return;
+  for (const [file, value] of [[legacy, flat], [meta, result]]) {
     fs.writeFileSync(file + '.tmp', JSON.stringify(value, null, 2) + '\n');
   }
   // The workflow only publishes after both renames succeed, in one commit.
   for (const file of [legacy, meta]) fs.renameSync(file + '.tmp', file);
-  console.log(result.asOf, '170 updated + 3 preserved');
+  console.log(result.asOf, '172 current + 3 preserved');
 }
 module.exports = {snapshot, refresh};
 if (require.main === module) refresh().catch(error => {

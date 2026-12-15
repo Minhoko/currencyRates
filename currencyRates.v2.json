@@ -1,7 +1,7 @@
 {
   "base": "EUR",
   "asOf": "2026-12-14",
-  "fetchedAt": "2026-12-15T03:17:19.326Z",
+  "fetchedAt": "2026-12-15T14:14:39.415Z",
   "source": "https://github.com/fawazahmed0/exchange-api",
   "preserved": {
     "lastPublished": "2026-12-10",
@@ -184,6 +184,8 @@
     "ZMK": 9789.740314,
     "ZMW": 23.35860517,
     "ZWL": 350.208366,
-    "SSP": 6495.1105584
+    "SSP": 6495.1105584,
+    "ZWG": 28.64222268,
+    "VED": 1009.09104153
   }
 }
